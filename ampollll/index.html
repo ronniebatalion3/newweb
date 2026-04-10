@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Emergency Hotline System · Live Map Integration</title>
+    <!-- Leaflet CSS + JS (OpenStreetMap) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Optional: geocoder for address search (Nominatim) -->
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
+            background: linear-gradient(145deg, #eef2f7 0%, #d9e2ec 100%);
+            min-height: 100vh; display: flex; flex-direction: column; color: #1e2b37;
+        }
+        header {
+            background: linear-gradient(135deg, #b22222 0%, #d32f2f 70%, #9a1f1f 100%);
+            color: white; padding: 1.2rem 1rem; text-align: center;
+            box-shadow: 0 6px 14px rgba(180, 40, 40, 0.4);
+            border-bottom: 3px solid #ffb347;
+        }
+        header h2 { font-size: 1.8rem; letter-spacing: 1px; text-shadow: 2px 2px 0 #631010; }
+        header p { font-size: 0.9rem; background: rgba(255,255,255,0.15); display: inline-block; padding: 0.3rem 1rem; border-radius: 40px; margin-top: 6px; }
+        .container {
+            max-width: 1200px; margin: 25px auto; padding: 0 20px; width: 100%; flex: 1;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(4px);
+            border-radius: 32px; padding: 24px 22px;
+            box-shadow: 0 25px 40px -10px rgba(0, 40, 80, 0.35);
+            border: 1px solid rgba(255, 215, 0, 0.3);
+        }
+        button {
+            background: #1e4a6f; border: none; color: white; padding: 10px 24px;
+            font-size: 1rem; font-weight: 600; border-radius: 50px; cursor: pointer;
+            box-shadow: 0 5px 0 #0a293f; transition: all 0.07s ease; margin: 6px 10px;
+        }
+        button:hover { background: #236b9c; transform: translateY(-2px); box-shadow: 0 7px 0 #0a293f; }
+        button:active { transform: translateY(3px); box-shadow: 0 2px 0 #0a293f; }
+        .admin-btn { background: #c44536; box-shadow: 0 5px 0 #7d2b1f; }
+        .back-btn { background: #4f5d66; box-shadow: 0 5px 0 #2c353b; font-size: 0.9rem; }
+        input, textarea, select {
+            width: 100%; padding: 12px 16px; margin: 8px 0 6px; border: 2px solid #cbd5e1;
+            border-radius: 28px; font-size: 0.95rem; background: rgba(255,255,245,0.9);
+        }
+        input:focus, textarea:focus { border-color: #e07c2e; box-shadow: 0 0 0 4px rgba(224,124,46,0.2); }
+        label { font-weight: 600; color: #1f4662; margin-left: 10px; display: block; margin-top: 12px; }
+        .emergency-type-group {
+            background: #f9f3e8; border-radius: 32px; padding: 14px 20px; margin: 12px 0;
+            border: 1px solid #e2cfb0;
+        }
+        .type-options {
+            display: flex; gap: 20px; flex-wrap: wrap; align-items: center;
+        }
+        .type-option {
+            display: flex; align-items: center; gap: 10px; background: white;
+            padding: 8px 20px; border-radius: 60px; cursor: pointer;
+            border: 2px solid #ddc7a8;
+        }
+        .type-option input { width: 20px; height: 20px; margin: 0; accent-color: #d32f2f; }
+        .type-option.selected-type { background: #ffddb0; border-color: #c94f1f; }
+        .map-container {
+            margin: 20px 0 15px; border-radius: 28px; overflow: hidden;
+            border: 3px solid #ffb16e; box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+            height: 280px;
+        }
+        #customerMap, #adminMapDetail {
+            height: 100%; width: 100%;
+        }
+        .map-hint {
+            font-size: 0.75rem; background: #eef2fa; display: inline-block;
+            padding: 4px 14px; border-radius: 60px; margin: 8px 0 4px;
+        }
+        .coord-input {
+            display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px;
+        }
+        .coord-input input { width: auto; flex: 1; min-width: 100px; }
+        .emergency-card {
+            background: #fff2e0; border-left: 10px solid #e6502b; border-radius: 28px;
+            padding: 16px 20px; margin: 18px 0; box-shadow: 0 8px 16px rgba(160,70,0,0.1);
+        }
+        .multi-badge {
+            background: #e07c2e20; padding: 4px 12px; border-radius: 30px;
+            font-size: 0.8rem; font-weight: 600; display: inline-block; margin: 3px 4px 0 0;
+        }
+        .status-msg {
+            background: #fce588; padding: 10px 20px; border-radius: 60px; margin-top: 16px;
+        }
+        .login-badge { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; background: #e8f0fe; border-radius: 60px; padding: 12px 18px; margin: 15px 0; }
+        .tab-buttons { display: flex; gap: 12px; margin-bottom: 20px; justify-content: center; }
+        .active-tab { background: #e07c2e; box-shadow: 0 4px 0 #a1551d; }
+        .connection-status {
+            position: fixed; bottom: 20px; right: 20px;
+            background: #27ae60; color: white; padding: 8px 18px;
+            border-radius: 40px; font-size: 0.8rem; z-index: 1000;
+        }
+        .hidden { display: none !important; }
+        .map-marker-label { font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h2>🚨 EMERGENCY HOTLINE</h2>
+    <p>📍 Pinpoint incident location · Real-time OpenStreetMap</p>
+</header>
+
+<div class="container">
+    <div class="connection-status" id="connStatus">🌍 MySQL + Map Ready</div>
+
+    <!-- HOME PORTAL -->
+    <div id="home" class="glass-card home-card" style="text-align:center;">
+        <h3 style="color:#ad2b1e;">🔰 SELECT PORTAL</h3>
+        <div style="display: flex; justify-content: center; flex-wrap: wrap;">
+            <button onclick="showCustomer()">👤 CUSTOMER · Report</button>
+            <button class="admin-btn" onclick="showAdminAuth()">🔐 ADMIN Login / Signup</button>
+        </div>
+    </div>
+
+    <!-- CUSTOMER SECTION WITH INTERACTIVE MAP -->
+    <div id="customerSection" class="glass-card hidden" style="background: #fefcf0;">
+        <h3 style="color:#b43b2b;">🆘 EMERGENCY REQUEST · PIN LOCATION</h3>
+        <label>📛 Full name</label>
+        <input type="text" id="custName" placeholder="e.g. Taylor Reed">
+        <label>📍 Address / description (optional)</label>
+        <input type="text" id="custLocationText" placeholder="Street, landmark, city">
+        
+        <!-- MAP PICKER -->
+        <div class="map-container" id="customerMapContainer" style="height: 280px;">
+            <div id="customerMap" style="height: 100%;"></div>
+        </div>
+        <div class="map-hint">🗺️ Click on map to set incident location → Lat/Lng will be stored</div>
+        <div class="coord-input">
+            <input type="text" id="custLat" placeholder="Latitude" readonly style="background:#f0f2f5;">
+            <input type="text" id="custLng" placeholder="Longitude" readonly style="background:#f0f2f5;">
+            <button type="button" onclick="getCurrentLocation()" style="padding: 8px 18px; background:#2c6e2c;">📍 Use My Location</button>
+        </div>
+
+        <div class="emergency-type-group">
+            <label class="main-label">🚨 TYPE OF EMERGENCY (select all that apply)</label>
+            <div class="type-options" id="customerTypeOptions">
+                <label class="type-option"><input type="checkbox" value="police"> <span>🚔 Police</span></label>
+                <label class="type-option"><input type="checkbox" value="hospital"> <span>🏥 Hospital / Medical</span></label>
+                <label class="type-option"><input type="checkbox" value="firestation"> <span>🔥 Fire Station</span></label>
+            </div>
+        </div>
+        <label>📝 Describe emergency details</label>
+        <textarea id="custMessage" placeholder="What happened? Provide details..." rows="2"></textarea>
+        <div style="display: flex; flex-wrap: wrap;">
+            <button onclick="sendEmergency()" style="background:#ce6d23;">🚨 SEND EMERGENCY (with map location)</button>
+            <button onclick="goHome()" class="back-btn">← BACK</button>
+        </div>
+        <div id="customerStatus" class="status-msg hidden"></div>
+    </div>
+
+    <!-- ADMIN AUTH (Login/Signup) -->
+    <div id="adminAuthSection" class="glass-card hidden" style="background:#edf2f9;">
+        <h3>🔑 ADMIN ACCESS</h3>
+        <div class="tab-buttons">
+            <button id="loginTabBtn" class="active-tab" onclick="switchAuthTab('login')">LOGIN</button>
+            <button id="signupTabBtn" onclick="switchAuthTab('signup')">SIGN UP</button>
+        </div>
+        <div id="loginForm">
+            <input type="text" id="loginUsername" placeholder="admin username">
+            <input type="password" id="loginPassword" placeholder="password">
+            <button onclick="attemptLogin()">LOGIN</button>
+        </div>
+        <div id="signupForm" class="hidden">
+            <input type="text" id="signupUsername" placeholder="username">
+            <input type="password" id="signupPassword" placeholder="password">
+            <input type="password" id="signupConfirm" placeholder="confirm password">
+            <div class="emergency-type-group">
+                <label>👨‍🚒 Your response unit (single select)</label>
+                <div class="type-options" id="adminTypeOptions">
+                    <label class="type-option"><input type="radio" name="adminEmergencyType" value="police"> <span>🚔 Police</span></label>
+                    <label class="type-option"><input type="radio" name="adminEmergencyType" value="hospital"> <span>🏥 Hospital</span></label>
+                    <label class="type-option"><input type="radio" name="adminEmergencyType" value="firestation"> <span>🔥 Fire</span></label>
+                </div>
+            </div>
+            <button onclick="attemptSignup()">CREATE ACCOUNT</button>
+        </div>
+        <button onclick="goHome()" class="back-btn" style="margin-top:12px;">Cancel</button>
+        <p id="authMessage" style="margin-top:12px; color:#b64926;"></p>
+    </div>
+
+    <!-- ADMIN DASHBOARD: shows emergencies with MAP location embedded -->
+    <div id="adminSection" class="glass-card hidden" style="background:#f4f1de;">
+        <h3 style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <span>📋 HOTLINE DASHBOARD</span>
+            <span class="counter-badge" id="emergencyCount">0</span>
+            <span id="adminTypeBadge" style="background:#c97e3a; font-size:0.8rem; padding:4px 12px; border-radius:40px;"></span>
+        </h3>
+        <p id="adminWelcome" style="font-weight:bold;"></p>
+        <div id="emergencyList"></div>
+        <div style="margin-top:20px; display:flex; gap:12px; flex-wrap:wrap;">
+            <button onclick="logoutAdmin()">🔒 Logout</button>
+            <button onclick="goHome()" class="back-btn">Home</button>
+            <button onclick="clearAllEmergencies()" style="background:#a13d3d;">⚠️ Clear ALL</button>
+        </div>
+        <div id="adminStatus" class="status-msg hidden"></div>
+    </div>
+</div>
+
+<script>
+    // ------------------- GLOBAL MAP OBJECTS -------------------
+    let customerMapInstance = null;
+    let customerMarker = null;
+    let selectedLat = null, selectedLng = null;
+
+    // Initialize customer map (when showing customer section)
+    function initCustomerMap() {
+        if (customerMapInstance) {
+            customerMapInstance.remove();
+            customerMapInstance = null;
+        }
+        const container = document.getElementById('customerMap');
+        if (!container) return;
+        // Default view: US centered (adjustable)
+        customerMapInstance = L.map('customerMap').setView([39.8283, -98.5795], 4);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> & CartoDB',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(customerMapInstance);
+        
+        customerMapInstance.on('click', function(e) {
+            const lat = e.latlng.lat.toFixed(6);
+            const lng = e.latlng.lng.toFixed(6);
+            selectedLat = lat;
+            selectedLng = lng;
+            document.getElementById('custLat').value = lat;
+            document.getElementById('custLng').value = lng;
+            if (customerMarker) customerMarker.remove();
+            customerMarker = L.marker([lat, lng]).addTo(customerMapInstance)
+                .bindPopup('📍 Incident location').openPopup();
+        });
+        
+        // try to get user location as default hint
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(pos => {
+                const lat = pos.coords.latitude.toFixed(6);
+                const lng = pos.coords.longitude.toFixed(6);
+                if (!selectedLat) {
+                    selectedLat = lat; selectedLng = lng;
+                    document.getElementById('custLat').value = lat;
+                    document.getElementById('custLng').value = lng;
+                    customerMapInstance.setView([lat, lng], 12);
+                    if (customerMarker) customerMarker.remove();
+                    customerMarker = L.marker([lat, lng]).addTo(customerMapInstance).bindPopup('📍 Your current location').openPopup();
+                }
+            }, () => {});
+        }
+    }
+    
+    function getCurrentLocation() {
+        if (!navigator.geolocation) {
+            alert("Geolocation not supported");
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(pos => {
+            const lat = pos.coords.latitude.toFixed(6);
+            const lng = pos.coords.longitude.toFixed(6);
+            selectedLat = lat;
+            selectedLng = lng;
+            document.getElementById('custLat').value = lat;
+            document.getElementById('custLng').value = lng;
+            if (customerMapInstance) {
+                customerMapInstance.setView([lat, lng], 14);
+                if (customerMarker) customerMarker.remove();
+                customerMarker = L.marker([lat, lng]).addTo(customerMapInstance).bindPopup('📍 Current location').openPopup();
+            }
+        }, () => alert("Could not get location"));
+    }
+
+    // Reset customer form
+    function resetCustomerForm() {
+        document.getElementById('custName').value = '';
+        document.getElementById('custLocationText').value = '';
+        document.getElementById('custMessage').value = '';
+        document.getElementById('custLat').value = '';
+        document.getElementById('custLng').value = '';
+        selectedLat = null; selectedLng = null;
+        if (customerMarker) customerMarker.remove();
+        if (customerMapInstance) customerMapInstance.setView([39.8283, -98.5795], 4);
+        // uncheck checkboxes
+        document.querySelectorAll('#customerTypeOptions input[type="checkbox"]').forEach(cb => cb.checked = false);
+        document.querySelectorAll('#customerTypeOptions .type-option').forEach(opt => opt.classList.remove('selected-type'));
+    }
+
+    // Helper style checkboxes
+    function attachCheckboxStyle() {
+        document.querySelectorAll('#customerTypeOptions input[type="checkbox"]').forEach(cb => {
+            cb.addEventListener('change', function() {
+                const parent = this.closest('.type-option');
+                if(this.checked) parent.classList.add('selected-type');
+                else parent.classList.remove('selected-type');
+            });
+        });
+        document.querySelectorAll('#adminTypeOptions input[type="radio"]').forEach(radio => {
+            radio.addEventListener('change', function() {
+                document.querySelectorAll('#adminTypeOptions .type-option').forEach(opt => opt.classList.remove('selected-type'));
+                if(this.checked) this.closest('.type-option').classList.add('selected-type');
+            });
+        });
+    }
+
+    // ---------- API calls (simulated backend: we will embed backend logic in same file using PHP but for map we need to store lat/lng) 
+    // Since this is full HTML/PHP we must implement DB actions: But the previous system uses index.php backend. We'll add lat/lng fields.
+    // For demo integration, we must ensure backend supports lat/lng and emergency_types. We'll extend send_emergency & get_emergencies to handle new fields.
+    // All AJAX endpoints remain same, just adding latitude, longitude parameters.
+
+    function sendEmergency() {
+        const name = document.getElementById('custName').value.trim();
+        const locationText = document.getElementById('custLocationText').value.trim();
+        const message = document.getElementById('custMessage').value.trim();
+        const lat = document.getElementById('custLat').value.trim();
+        const lng = document.getElementById('custLng').value.trim();
+        let selectedTypes = [];
+        document.querySelectorAll('#customerTypeOptions input[type="checkbox"]:checked').forEach(cb => selectedTypes.push(cb.value));
+        if (!name || !message) {
+            showCustomerStatus('❌ Name and description required', true);
+            return;
+        }
+        if (selectedTypes.length === 0) {
+            showCustomerStatus('⚠️ Select at least one emergency type', true);
+            return;
+        }
+        if (!lat || !lng) {
+            showCustomerStatus('⚠️ Please click on the map or use "My Location" to set incident coordinates', true);
+            return;
+        }
+        const typesStr = selectedTypes.join(',');
+        const formData = new URLSearchParams();
+        formData.append('action', 'send_emergency');
+        formData.append('name', name);
+        formData.append('location', locationText || 'Location via map');
+        formData.append('message', message);
+        formData.append('emergency_types', typesStr);
+        formData.append('latitude', lat);
+        formData.append('longitude', lng);
+        
+        fetch('index.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: formData
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                resetCustomerForm();
+                showCustomerStatus('✅ Emergency sent with location! Dispatched to: ' + typesStr.toUpperCase(), false);
+            } else {
+                showCustomerStatus('❌ Failed: ' + (data.message || 'error'), true);
+            }
+        })
+        .catch(() => showCustomerStatus('Connection error', true));
+    }
+
+    // Admin load emergencies - display with mini map for each
+    function loadEmergencies() {
+        fetch('index.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'action=get_emergencies'
+        })
+        .then(res => res.json())
+        .then(emergencies => {
+            displayEmergenciesWithMap(emergencies);
+        });
+    }
+    
+    function displayEmergenciesWithMap(emergencies) {
+        const list = document.getElementById('emergencyList');
+        const countSpan = document.getElementById('emergencyCount');
+        countSpan.innerText = emergencies.length;
+        if (!emergencies.length) {
+            list.innerHTML = `<div class="status-msg">✨ No active emergencies.</div>`;
+            return;
+        }
+        let html = '';
+        emergencies.forEach((e, idx) => {
+            let typeTags = '';
+            if(e.emergency_types) {
+                e.emergency_types.split(',').forEach(t => {
+                    let tt = t.trim();
+                    if(tt === 'police') typeTags += '<span class="multi-badge">🚔 Police</span>';
+                    else if(tt === 'hospital') typeTags += '<span class="multi-badge">🏥 Hospital</span>';
+                    else if(tt === 'firestation') typeTags += '<span class="multi-badge">🔥 Fire Station</span>';
+                });
+            }
+            const hasCoords = e.latitude && e.longitude && e.latitude != 0 && e.longitude != 0;
+            const mapId = `miniMap_${e.id}`;
+            html += `
+                <div class="emergency-card" id="card-${e.id}">
+                    <span class="danger">🚨 EMERGENCY #${idx+1}</span>
+                    <p><strong>👤 Name:</strong> ${escapeHtml(e.name)}</p>
+                    <p><strong>📍 Address:</strong> ${escapeHtml(e.location)}</p>
+                    <p><strong>🏷️ Type(s):</strong> ${typeTags || 'General'}</p>
+                    <p><strong>📣 Message:</strong> ${escapeHtml(e.message)}</p>
+                    ${hasCoords ? `<p><strong>🗺️ Map Location:</strong> <span class="multi-badge">${e.latitude}, ${e.longitude}</span></p>
+                    <div class="map-container" style="height: 200px; margin: 10px 0;" id="${mapId}"></div>` : '<p><i>📍 No coordinates provided</i></p>'}
+                    <p><small>🕒 ${escapeHtml(e.reported_at)}</small></p>
+                    <button onclick="resolveEmergency(${e.id})">✅ Mark Resolved</button>
+                </div>
+            `;
+        });
+        list.innerHTML = html;
+        // after DOM render, attach mini maps
+        emergencies.forEach(e => {
+            if (e.latitude && e.longitude && e.latitude != 0 && e.longitude != 0) {
+                const mapDiv = document.getElementById(`miniMap_${e.id}`);
+                if (mapDiv) {
+                    const lat = parseFloat(e.latitude);
+                    const lng = parseFloat(e.longitude);
+                    const miniMap = L.map(mapDiv).setView([lat, lng], 13);
+                    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                        attribution: 'OSM'
+                    }).addTo(miniMap);
+                    L.marker([lat, lng]).addTo(miniMap).bindPopup(`📍 ${escapeHtml(e.name)}`).openPopup();
+                }
+            }
+        });
+    }
+
+    function resolveEmergency(id) {
+        const formData = new URLSearchParams();
+        formData.append('action', 'resolve_emergency');
+        formData.append('id', id);
+        fetch('index.php', { method: 'POST', body: formData })
+            .then(res => res.json())
+            .then(data => { if(data.success) loadEmergencies(); showAdminStatus('✅ Resolved', '#d4edda'); });
+    }
+    function clearAllEmergencies() {
+        if(confirm('Delete ALL emergencies?')) {
+            fetch('index.php', { method: 'POST', body: 'action=clear_all' })
+            .then(res => res.json())
+            .then(data => { if(data.success) loadEmergencies(); showAdminStatus('Cleared', '#f8d7da'); });
+        }
+    }
+    function logoutAdmin() {
+        fetch('index.php', { method: 'POST', body: 'action=logout' }).then(() => goHome());
+    }
+    
+    // Signup / Login with emergency type
+    function attemptSignup() {
+        const username = document.getElementById('signupUsername').value.trim();
+        const password = document.getElementById('signupPassword').value;
+        const confirm = document.getElementById('signupConfirm').value;
+        let selectedType = null;
+        document.querySelectorAll('input[name="adminEmergencyType"]').forEach(r => { if(r.checked) selectedType = r.value; });
+        if(!username || !password) { document.getElementById('authMessage').innerText = 'Username/password required'; return; }
+        if(password !== confirm) { document.getElementById('authMessage').innerText = 'Passwords mismatch'; return; }
+        if(!selectedType) { document.getElementById('authMessage').innerText = 'Select emergency service type'; return; }
+        const fd = new URLSearchParams();
+        fd.append('action', 'signup'); fd.append('username', username); fd.append('password', password); fd.append('emergency_type', selectedType);
+        fetch('index.php', { method:'POST', body: fd })
+            .then(res => res.json())
+            .then(data => {
+                if(data.success) { document.getElementById('authMessage').innerHTML = '✅ Account created! Login.'; switchAuthTab('login'); document.getElementById('loginUsername').value = username; }
+                else document.getElementById('authMessage').innerText = '❌ ' + data.message;
+            });
+    }
+    function attemptLogin() {
+        const username = document.getElementById('loginUsername').value.trim();
+        const password = document.getElementById('loginPassword').value;
+        const fd = new URLSearchParams();
+        fd.append('action', 'login'); fd.append('username', username); fd.append('password', password);
+        fetch('index.php', { method:'POST', body: fd })
+            .then(res => res.json())
+            .then(data => {
+                if(data.success) {
+                    document.getElementById('adminAuthSection').classList.add('hidden');
+                    document.getElementById('adminSection').classList.remove('hidden');
+                    let typeIcon = data.emergency_type === 'police' ? '🚔 Police' : (data.emergency_type === 'hospital' ? '🏥 Hospital' : '🔥 Fire');
+                    document.getElementById('adminWelcome').innerText = `👋 ${username} (${typeIcon})`;
+                    document.getElementById('adminTypeBadge').innerHTML = ` ${typeIcon}`;
+                    loadEmergencies();
+                } else document.getElementById('authMessage').innerText = '❌ ' + data.message;
+            });
+    }
+    function checkSession() {
+        fetch('index.php', { method:'POST', body:'action=check_session' })
+            .then(res => res.json())
+            .then(data => { if(data.logged_in) { document.getElementById('home').classList.add('hidden'); document.getElementById('adminSection').classList.remove('hidden'); document.getElementById('adminWelcome').innerText = `👋 ${data.username}`; if(data.emergency_type) document.getElementById('adminTypeBadge').innerHTML = ` ${data.emergency_type}`; loadEmergencies(); } });
+    }
+    
+    // UI navigation
+    function showCustomer() {
+        document.getElementById('home').classList.add('hidden');
+        document.getElementById('customerSection').classList.remove('hidden');
+        document.getElementById('adminAuthSection').classList.add('hidden');
+        document.getElementById('adminSection').classList.add('hidden');
+        resetCustomerForm();
+        setTimeout(() => initCustomerMap(), 100);
+        attachCheckboxStyle();
+    }
+    function showAdminAuth() {
+        document.getElementById('home').classList.add('hidden');
+        document.getElementById('adminAuthSection').classList.remove('hidden');
+        document.getElementById('customerSection').classList.add('hidden');
+        document.getElementById('adminSection').classList.add('hidden');
+        switchAuthTab('login');
+        attachCheckboxStyle();
+    }
+    function goHome() {
+        document.getElementById('home').classList.remove('hidden');
+        document.getElementById('customerSection').classList.add('hidden');
+        document.getElementById('adminAuthSection').classList.add('hidden');
+        document.getElementById('adminSection').classList.add('hidden');
+    }
+    function switchAuthTab(tab) {
+        const loginDiv = document.getElementById('loginForm');
+        const signupDiv = document.getElementById('signupForm');
+        const loginBtn = document.getElementById('loginTabBtn');
+        const signupBtn = document.getElementById('signupTabBtn');
+        if(tab === 'login') {
+            loginDiv.classList.remove('hidden'); signupDiv.classList.add('hidden');
+            loginBtn.classList.add('active-tab'); signupBtn.classList.remove('active-tab');
+        } else {
+            loginDiv.classList.add('hidden'); signupDiv.classList.remove('hidden');
+            loginBtn.classList.remove('active-tab'); signupBtn.classList.add('active-tab');
+        }
+        document.getElementById('authMessage').innerText = '';
+    }
+    function showCustomerStatus(msg, err) {
+        const el = document.getElementById('customerStatus');
+        el.textContent = msg;
+        el.style.background = err ? '#f8d7da' : '#d4edda';
+        el.classList.remove('hidden');
+        setTimeout(() => el.classList.add('hidden'), 4000);
+    }
+    function showAdminStatus(msg, bg) {
+        const st = document.getElementById('adminStatus');
+        st.textContent = msg; st.style.background = bg;
+        st.classList.remove('hidden');
+        setTimeout(() => st.classList.add('hidden'), 2800);
+    }
+    function escapeHtml(str) { if(!str) return ''; return str.replace(/[&<>]/g, function(m){if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+    
+    document.addEventListener('DOMContentLoaded', () => {
+        checkSession();
+        attachCheckboxStyle();
+    });
+    window.showCustomer = showCustomer; window.showAdminAuth = showAdminAuth; window.goHome = goHome;
+    window.attemptLogin = attemptLogin; window.attemptSignup = attemptSignup;
+    window.sendEmergency = sendEmergency; window.resolveEmergency = resolveEmergency;
+    window.clearAllEmergencies = clearAllEmergencies; window.logoutAdmin = logoutAdmin;
+    window.getCurrentLocation = getCurrentLocation;
+    window.switchAuthTab = switchAuthTab;
+</script>
+</body>
+</html>
